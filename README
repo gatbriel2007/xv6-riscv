@@ -46,3 +46,37 @@ You will need a RISC-V "newlib" tool chain from
 https://github.com/riscv/riscv-gnu-toolchain, and qemu compiled for
 riscv64-softmmu.  Once they are installed, and in your shell
 search path, you can run "make qemu".
+
+REPRODUCIR EL PROYECTO MLFQ (rama `MLFQ`)
+
+Requisitos: toolchain `riscv64-linux-gnu-gcc`, `qemu-system-riscv64` (>= 7.2)
+y `make`. Se recomienda la VM Vagrant incluida como `Vagrantfile` (fuera del
+control de versiones): `bento/ubuntu-26.04` con VirtualBox, que instala QEMU
+10.2.1 y gcc 15.2.0 y monta este repositorio en `/vagrant`.
+
+    vagrant up && vagrant ssh
+    cd /vagrant
+
+`SCHEDULER` selecciona el planificador en compilación (`RR` por defecto,
+`MLFQ`; cualquier otro valor aborta con error) y `TRACE` activa las trazas
+(`0` por defecto, `1` las habilita; cualquier otro valor aborta con error).
+Los resúmenes `[TIME]` se imprimen siempre. `CPUS=1` es obligatorio para las
+mediciones. `QEMUOPTS` incluye `-icount shift=0`: sin él, bajo TCG/VirtualBox
+el reloj virtual `mtime` (Sstc) puede congelarse durante bucles intensivos de
+CPU y dejar de generar interrupciones de reloj en RR y en MLFQ.
+
+Para regenerar las cuatro evidencias con `mlfqtest 500`:
+
+    make clean && make qemu CPUS=1 SCHEDULER=MLFQ TRACE=1 2>&1 | tee evidencia_mlfq.log
+    # En la consola de XV6: mlfqtest 500   |   Salir de QEMU: Ctrl-a, x
+
+    make clean && make qemu CPUS=1 SCHEDULER=RR   TRACE=1 2>&1 | tee evidencia_rr.log
+    make clean && make qemu CPUS=1 SCHEDULER=MLFQ TRACE=0 2>&1 | tee tiempos_mlfq.log
+    make clean && make qemu CPUS=1 SCHEDULER=RR   TRACE=0 2>&1 | tee tiempos_rr.log
+
+En cada arranque el kernel imprime `scheduler: RR` o
+`scheduler: MLFQ (Q0=5, Q1=10, Q2=15, boost=100)` antes de `init: starting sh`.
+Si se lanza QEMU manualmente en lugar de `make qemu`, construir
+`make kernel/kernel fs.img CPUS=1 SCHEDULER=... TRACE=...` y añadir
+`-icount shift=0` al comando de QEMU. Ver `reporte_implementacion_mlfq.md`
+para la explicación de las reglas, los fragmentos comentados y la comparación.
